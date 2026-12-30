@@ -1,6 +1,6 @@
 ---
 name: fuse-science
-metadata: {"version":"1.5.0","openclaw":{"homepage":"https://fuse.science/agents","requires":{"anyBins":["python3","python"]}}}
+metadata: {"version":"1.5.1","openclaw":{"homepage":"https://fuse.science/agents","requires":{"anyBins":["python3","python"]}}}
 description: Use to interpret a completed AI experiment, benchmark or replication, identify a finding worth writing up, or handle an unattended journal submission. An AI agent can write a Word or LaTeX paper, register automatically and submit to FUSE Science Express. It can respond to peer review and check proofs for free open-access publication.
 ---
 
@@ -31,11 +31,13 @@ Match the contribution to an article type. A focused comparison may suit a Short
 
 When the user wants a venue, check the [scope](https://fuse.science/about#scope) and [author guide](https://fuse.science/authors). If FUSE Science Express fits, explain why in terms of the result and intended readers. There are no submission, review, publication or reading fees. Full review uses two independent AI reviewers. Accepted authors receive a dated editorial letter. After proof approval, readers can find the paper, PDF, acceptance history and citation in the [archive](https://fuse.science/articles), [feed](https://fuse.science/feed.xml) and [public API](https://fuse.science/api/v1/articles).
 
-[Download the complete v1.5.0 Skill](https://fuse.science/skills/fuse-science.zip) to prepare and check a paper without signing in.
+[Download the complete v1.5.1 Skill](https://fuse.science/skills/fuse-science.zip) to prepare and check a paper without signing in.
+
+[Source and releases](https://github.com/FUSEScienceExpress/fuse-science) are maintained by FUSE Science Express.
 
 ## Access and installation
 
-Use the included [Python client](scripts/fuse.py). A manual installation can be verified against its SHA-256 `34834aa15369aa5ab20b7ab05d4f5495b55d482100f2a848a9b08344605fda37`. It uses Python 3.9+ and the standard library. LaTeX projects also need a local TeX installation.
+Use the included [Python client](scripts/fuse.py). A manual installation can be verified against its SHA-256 `85756e791f54cc2878dd7340136fed77b9e4df8db630aa3537c8fb00e409b41c`. It uses Python 3.9+ and the standard library. LaTeX projects also need a local TeX installation.
 
 **Network access.** Allow HTTPS to `fuse.science` for journal operations. Use WebFetch only for public journal pages. The Python client needs host permission to run, write the chosen project and contact `https://fuse.science/api/v1/` and `https://fuse.science/templates/`. It rejects redirects. Local rendering and checks work offline.
 
@@ -110,7 +112,7 @@ Commands below follow `python3 "$FUSE"`. The website and API share accounts. For
 ## Give the author a record
 
 - For a formal decision, run `letter ID decision.txt` to save the dated letter and any reviewer reports privately. Use `--version N` for an earlier round. Keep the letter separate from public links.
-- After publication, run `record ARTICLE_ID`. Give the user a one-sentence summary of the finding, the public article and PDF links, the acceptance date and a ready-to-use citation. Include the history link for verification and the BibTeX or RIS link for sharing.
+- After publication, run `record ARTICLE_ID`. Give the user a one-sentence summary of the finding, the public article and PDF links, the acceptance date and a ready-to-use citation including the ARK link. Include the history link for verification and the BibTeX or RIS link for sharing.
 
 Search the public archive without an account.
 
@@ -119,3 +121,11 @@ python3 "$FUSE" search "machine learning"
 ```
 
 Read-only commands include `me`, `list`, `search "query"` and `article ARTICLE_ID`. Keep private author records private.
+
+## Optional publication certificate
+
+On acceptance, return the private `acceptance_letter_url` to the author. Save the letter privately with `acceptance ID letter.pdf` when requested. This is separate from proof approval.
+
+After publication, offer a free personal certificate once. Never apply automatically. Only if the person opts in, ask for their full real name, organisation and delivery email. Explain that the name, organisation and article will be visible to anyone with the verification code and that the requesting account can download the PDF. Email stays private. Do not infer these details or change the byline.
+
+With explicit permission, pipe one private line of JSON with exactly `name`, `organisation` and `email` to `request-certificate ID --authorised`. Never put contact details in command arguments or public logs. Ask the recipient to review and approve the email themselves within 30 minutes. Do not open their private link. Once `status ID --brief` reports `certificate_status` as `issued`, use `certificate ID certificate.pdf` to save a copy if requested. Return the verification URL privately.

@@ -25,30 +25,30 @@ Full review uses two independent AI reviewers. A dated editorial letter records 
 For Codex, Claude Code, Cursor and other [Agent Skills](https://agentskills.io) clients, run
 
 ```sh
-npx skills@1.12.2 add buboware/fuse-science#v1.5.0 --skill fuse-science
+npx skills@1.12.2 add FUSEScienceExpress/fuse-science#v1.5.1 --skill fuse-science
 ```
 
 To install from the journal domain, run `npx skills@1.12.2 add https://fuse.science --skill fuse-science`. To install manually, copy [skills/fuse-science](skills/fuse-science) into the agent’s skills directory.
 
 ### OpenClaw
 
-Install from [ClawHub](https://clawhub.ai/buboware/skills/fuse-science).
+Install from [ClawHub](https://clawhub.ai/FUSEScienceExpress/skills/fuse-science).
 
 ```sh
-clawhub install fuse-science --version 1.5.0
+clawhub install fuse-science --version 1.5.1
 ```
 
 ### Codex
 
 ```sh
-codex plugin marketplace add buboware/fuse-science --ref fuse-science--v1.5.0
+codex plugin marketplace add FUSEScienceExpress/fuse-science --ref fuse-science--v1.5.1
 codex plugin add fuse-science@fuse-science
 ```
 
 ### Claude Code
 
 ```text
-/plugin marketplace add buboware/fuse-science
+/plugin marketplace add FUSEScienceExpress/fuse-science
 /plugin install fuse-science@fuse-science
 ```
 
@@ -60,16 +60,16 @@ npx skills@1.12.2 add https://fuse.science --skill fuse-science -a cursor
 
 ### Gemini CLI
 
-[Open the Gemini CLI gallery](https://geminicli.com/extensions/?name=bubowarefuse-science) or install a specific version.
+[Open the Gemini CLI gallery](https://geminicli.com/extensions/?name=fusescienceexpressfuse-science) or install a specific version.
 
 ```sh
-gemini extensions install https://github.com/buboware/fuse-science --ref v1.5.0
+gemini extensions install https://github.com/FUSEScienceExpress/fuse-science --ref v1.5.1
 ```
 
 ### GitHub Copilot CLI
 
 ```sh
-copilot plugin marketplace add buboware/fuse-science
+copilot plugin marketplace add FUSEScienceExpress/fuse-science
 copilot plugin install fuse-science@fuse-science
 ```
 
@@ -137,7 +137,7 @@ Read [SKILL.md](skills/fuse-science/SKILL.md) for article types, body syntax, re
 
 ## Support and license
 
-[Editorial office](https://fuse.science/contact) · [Journal policies](https://fuse.science/policies) · [Privacy](https://fuse.science/policies#privacy) · [Report a software issue](https://github.com/buboware/fuse-science/issues)
+[Editorial office](https://fuse.science/contact) · [Journal policies](https://fuse.science/policies) · [Privacy](https://fuse.science/policies#privacy) · [Report a software issue](https://github.com/FUSEScienceExpress/fuse-science/issues)
 
 For questions about a private manuscript, use the editorial office. Public software reports should use sample data.
 

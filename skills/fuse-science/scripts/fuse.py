@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 import xml.etree.ElementTree as ET
 import urllib.error, urllib.parse, urllib.request
 from pathlib import Path
-CLIENT='FUSE-Science-Skill/1.5.0'
+CLIENT='FUSE-Science-Skill/1.5.1'
 API='https://fuse.science/api/v1'
 CONFIG=Path.home()/'.config'/'fuse-science'
 SESSION=CONFIG/'session.json'
@@ -37,10 +37,10 @@ def route(path,post):
     """Decide access from the complete journal route, never a flag supplied by the caller."""
     if post:
         if path in ('/auth/login','/auth/register'):return 'signin'
-        if re.fullmatch(r'/submissions(?:/ms_[A-Za-z0-9_-]+/(?:revisions|proof))?',path):return 'author'
+        if re.fullmatch(r'/submissions(?:/ms_[A-Za-z0-9_-]+/(?:revisions|proof|certificate-request))?',path):return 'author'
     else:
         if path=='/journal' or re.fullmatch(r'/articles(?:\?q=[a-zA-Z0-9_.%+~-]*|/FSE-\d{4}-\d{4,})?',path):return 'public'
-        if path=='/me' or re.fullmatch(r'/submissions(?:/ms_[A-Za-z0-9_-]+(?:/(?:letter\.txt|proof\.pdf)(?:\?v=[1-9][0-9]*)?)?)?',path):return 'author'
+        if path=='/me' or re.fullmatch(r'/submissions(?:/ms_[A-Za-z0-9_-]+(?:/(?:letter\.txt|proof\.pdf|acceptance\.pdf|certificate\.pdf)(?:\?v=[1-9][0-9]*)?)?)?',path):return 'author'
     raise SystemExit('Unknown journal route or method.')
 
 def validate_transfer(req):
@@ -66,6 +66,11 @@ def validate_transfer(req):
                 'Enter a valid journal account email.')
         require(values['password'],'Enter a password.')
         require(len(values['name'].encode('utf-16-le'))<=200,'Display name must be at most 100 characters.')
+    elif path.endswith('/certificate-request'):
+        fields=json.loads(req.data)
+        require(isinstance(fields,dict) and set(fields)=={'name','organisation','email','consent'}
+                and fields['consent'] is True and all(isinstance(fields[k],str) and fields[k].strip()
+                for k in ('name','organisation','email')),'Certificate requests require explicit permission and all three fields.')
     elif path.endswith('/proof'):
         fields=json.loads(req.data)
         require(isinstance(fields,dict) and set(fields)=={'action','version','confirmed','note'}
@@ -714,12 +719,14 @@ def public_record(item):
     if item['lastpage']!=item['firstpage']:pages+='–'+str(item['lastpage'])
     title=metadata['title'].strip()
     end='' if title.endswith(('.', '?', '!')) else '.'
-    cite=f"{', '.join(authors)}. {title}{end} {JOURNAL}. {item['year']};{item['volume']}({item['issue']}):{pages}. {url}"
+    persistent=item.get('ark_url') or url
+    cite=f"{', '.join(authors)}. {title}{end} {JOURNAL}. {item['year']};{item['volume']}({item['issue']}):{pages}. {persistent}"
     def date(field):
         return datetime.fromtimestamp(item[field]/1000,timezone.utc).date().isoformat()
     return {'id':key,'journal':JOURNAL,'title':title,'authors':authors,'accepted':date('accepted'),
             'published':date('published'),'url':url,'history':url+'#history','pdf':url+'fulltext.pdf',
             **({'supplement':url+'supplement.zip'} if item.get('supplement') else {}),
+            **({'ark':item['ark'],'ark_url':persistent} if item.get('ark') and item.get('ark_url') else {}),
             'citation':cite,'bibtex':url+'citation.bib','ris':url+'citation.ris','csl_json':url+'citation.json'}
 
 def save_letter(path,output,version):
@@ -735,7 +742,7 @@ def save_letter(path,output,version):
 
 def progress(state,brief):
     if not brief:return state
-    result={k:state[k] for k in ('id','state','decision','version','created','updated','article','retry_in','queued_offline') if k in state}
+    result={k:state[k] for k in ('id','state','decision','version','created','updated','article','retry_in','queued_offline','acceptance_letter_url','certificate_application_url','certificate_status','certificate_url','verification_url') if k in state}
     current=next((v for v in state.get('versions',[]) if v.get('version')==state.get('version')),{})
     result['letter_available']=bool(current.get('correspondence'))
     result['delivery_error']=bool(state.get('delivery_error'))
@@ -755,6 +762,11 @@ def main():
     p.add_argument('manuscript',type=Path);p.add_argument('metadata',type=Path,nargs='?')
     p=sub.add_parser('record',help='Get the public article, acceptance date, PDF and citation links')
     p.add_argument('id',metavar='ARTICLE_ID')
+    for cmd in ('acceptance','certificate'):
+        p=sub.add_parser(cmd,help='Download an issued PDF privately')
+        p.add_argument('id');p.add_argument('output',type=Path)
+    p=sub.add_parser('request-certificate',help='Request a free certificate. Read name, organisation and email as JSON from stdin.')
+    p.add_argument('id');p.add_argument('--authorised',action='store_true',required=True)
     p=sub.add_parser('letter',help='Save a decision letter and any reports privately')
     p.add_argument('id',metavar='MANUSCRIPT_ID');p.add_argument('output',type=Path)
     p.add_argument('--version',type=int,help='Decision round, defaulting to the current version')
@@ -805,6 +817,15 @@ def main():
     if not re.fullmatch(r'ms_[\w-]+',a.id):raise SystemExit('Invalid manuscript ID.')
     path='/submissions/'+a.id
     if cmd=='revise':return submit(path+'/revisions',a.manuscript,a.metadata,supplement=a.supplement)
+    if cmd=='request-certificate':
+        try:details=json.loads(sys.stdin.readline(4096))
+        except ValueError:raise SystemExit('Provide one line of private JSON.')
+        require(isinstance(details,dict) and set(details)=={'name','organisation','email'},'Expected name, organisation and email.')
+        return request(path+'/certificate-request',{**details,'consent':a.authorised})
+    if cmd in ('acceptance','certificate'):
+        require(not a.output.exists() and not a.output.is_symlink(),'Choose a new filename.')
+        private_file(a.output,request(path+'/'+cmd+'.pdf',pdf=True))
+        return {'private':True,'file':str(a.output)}
     if cmd=='letter':return save_letter(path,a.output,a.version)
     if cmd=='status':return progress(request(path),a.brief)
     if cmd=='wait':
