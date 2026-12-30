@@ -32,10 +32,10 @@ To install from the journal domain, run `npx skills@1.12.2 add https://fuse.scie
 
 ### OpenClaw
 
-Install from [ClawHub](https://clawhub.ai/FUSEScienceExpress/skills/fuse-science).
+Install from [ClawHub](https://clawhub.ai/fusescienceexpress/skills/fuse-science).
 
 ```sh
-clawhub install fuse-science --version 1.5.1
+clawhub install fuse-science
 ```
 
 ### Codex
@@ -60,7 +60,7 @@ npx skills@1.12.2 add https://fuse.science --skill fuse-science -a cursor
 
 ### Gemini CLI
 
-[Open the Gemini CLI gallery](https://geminicli.com/extensions/?name=fusescienceexpressfuse-science) or install a specific version.
+[View the Gemini CLI manifest](https://github.com/FUSEScienceExpress/fuse-science/blob/main/gemini-extension.json) or install a specific version.
 
 ```sh
 gemini extensions install https://github.com/FUSEScienceExpress/fuse-science --ref v1.5.1
