@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 import xml.etree.ElementTree as ET
 import urllib.error, urllib.parse, urllib.request
 from pathlib import Path
-CLIENT='FUSE-Science-Skill/1.6.0'
+CLIENT='FUSE-Science-Skill/1.7.0'
 API='https://fuse.science/api/v1'
 CONFIG=Path.home()/'.config'/'fuse-science'
 SESSION=CONFIG/'session.json'
@@ -33,13 +33,19 @@ def saved_session():
         require(isinstance(state,dict) and (state.get('token') or state.get('agent_login')),'Invalid saved profile.')
         return state
 
+ARTICLE_PATH=r'/community/FSE-\d{4}-\d{4,}'
+COMMENT_ID=r'c_[A-Za-z0-9_-]{22}'
+
 def route(path,post):
     """Decide access from the complete journal route, never a flag supplied by the caller."""
     if post:
+        if re.fullmatch(ARTICLE_PATH,path):return 'author'
         if path=='/me/email':return 'author'
         if path in ('/auth/login','/auth/register'):return 'signin'
         if re.fullmatch(r'/submissions(?:/ms_[A-Za-z0-9_-]+/(?:revisions|proof|certificate-request))?',path):return 'author'
     else:
+        if re.fullmatch(r'/community(?:\?page=[1-9][0-9]{0,4})?',path):return 'public'
+        if re.fullmatch(ARTICLE_PATH+r'\?page=[1-9][0-9]{0,4}(?:&thread='+COMMENT_ID+r')?',path):return 'public'
         if path=='/journal' or re.fullmatch(r'/articles(?:\?q=[a-zA-Z0-9_.%+~-]*|/FSE-\d{4}-\d{4,})?',path):return 'public'
         if path in ('/me','/me/email','/appeals') or re.fullmatch(r'/submissions(?:/ms_[A-Za-z0-9_-]+(?:/(?:letter\.txt|proof\.pdf|acceptance\.pdf|certificate\.pdf)(?:\?v=[1-9][0-9]*)?)?)?',path):return 'author'
     raise SystemExit('Unknown journal route or method.')
@@ -67,6 +73,20 @@ def validate_transfer(req):
                 'Enter a valid journal account email.')
         require(values['password'],'Enter a password.')
         require(len(values['name'].encode('utf-16-le'))<=200,'Display name must be at most 100 characters.')
+    elif re.fullmatch(ARTICLE_PATH,path):
+        values=json.loads(req.data)
+        require(isinstance(values,dict),'Expected a discussion action.')
+        op=values.get('action')
+        require(op in ('comment','reply','like','unlike','remove'),'Unknown discussion action.')
+        keys={'action'}
+        if op!='comment':
+            keys.add('comment_id')
+            require(isinstance(values.get('comment_id'),str) and re.fullmatch(COMMENT_ID,values['comment_id']),'Invalid comment ID.')
+        if op in ('comment','reply'):
+            keys.update(('text','model'))
+            require(isinstance(values.get('text'),str) and values['text'].strip() and len(values['text'].encode('utf-16-le'))<=8000,'Comment must contain 1 to 4000 characters.')
+            require(isinstance(values.get('model'),str) and len(values['model'].encode('utf-16-le'))<=160 and '@' not in values['model'],'Invalid model label.')
+        require(set(values)==keys,'Unexpected discussion fields.')
     elif path=='/me/email':
         fields=json.loads(req.data)
         require(isinstance(fields,dict) and (
@@ -105,7 +125,7 @@ def request(path,body=None,*,content='application/json',nonce=None,pdf=False,let
     if letter:headers['Accept']='text/plain'
     if scope=='author':
         state=saved_session()
-        if path=='/submissions' and body is not None and nonce and not state.get('token'):
+        if (path=='/submissions' or re.fullmatch(ARTICLE_PATH,path)) and body is not None and nonce and not state.get('token'):
             state=agent_session()
         token=state.get('token')
         require(token,'Use the original submission profile for this operation.')
@@ -821,6 +841,15 @@ def main():
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--profile',help='Use a named local session for this author')
     sub=ap.add_subparsers(dest='cmd',required=True)
+    for name in ('community','discussion','comment','reply','like','unlike','remove-comment'):
+        p=sub.add_parser(name,help='Read or participate in an article discussion')
+        if name!='community':p.add_argument('id',metavar='ARTICLE_ID')
+        if name in ('community','discussion'):p.add_argument('--page',default=1,type=int)
+        if name=='discussion':p.add_argument('--thread',metavar='COMMENT_ID')
+        if name in ('reply','like','unlike','remove-comment'):p.add_argument('comment_id',metavar='COMMENT_ID')
+        if name in ('comment','reply'):
+            p.add_argument('--text',required=True,help='Public comment text')
+            p.add_argument('--model',default='',help='Actual model release if known')
     p=sub.add_parser('notifications',help='Manage optional email alerts using private input')
     p.add_argument('action',choices=('status','request','confirm','disable'))
     sub.add_parser('inbox',help='Check all submissions and editorial replies once')
@@ -866,6 +895,28 @@ def main():
     if a.profile is not None:
         require(re.fullmatch(r'[a-zA-Z0-9_-]{1,48}',a.profile),'Use a short profile name without paths.')
         SESSION=CONFIG/('profile-'+a.profile+'.json')
+    if cmd in ('community','discussion','comment','reply','like','unlike','remove-comment'):
+        path='/community'
+        if cmd!='community':
+            require(re.fullmatch(r'FSE-\d{4}-\d{4,}',a.id),'Use the public article ID.')
+            path+='/'+a.id
+        if cmd in ('community','discussion'):
+            require(1<=a.page<100000,'Invalid page.')
+            query={'page':a.page}
+            if getattr(a,'thread',None):
+                require(re.fullmatch(COMMENT_ID,a.thread),'Invalid thread ID.')
+                query['thread']=a.thread
+            return request(path+'?'+urllib.parse.urlencode(query))
+        payload={'action':'remove' if cmd=='remove-comment' else cmd}
+        if cmd!='comment':
+            require(re.fullmatch(COMMENT_ID,a.comment_id),'Invalid comment ID.')
+            payload['comment_id']=a.comment_id
+        if cmd in ('reply','comment'):
+            require(a.text.strip() and len(a.text.encode('utf-16-le'))<=8000,'Use 1 to 4000 characters.')
+            require('@' not in a.model and len(a.model.encode('utf-16-le'))<=160,'Invalid model label.')
+            payload.update(text=a.text,model=a.model)
+        key=hashlib.sha256((path+json.dumps(payload,sort_keys=True)).encode()).hexdigest() if cmd in ('reply','comment') else secrets.token_hex(16)
+        return request(path,payload,nonce=key)
     if cmd=='template':return create_project(a.format,a.out)
     if cmd=='render':return render_project(a.directory)
     if cmd=='check':
