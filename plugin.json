@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "fuse-science",
-  "version": "1.5.1",
+  "version": "1.6.0",
   "description": "Turn an experiment into an open-access paper at FUSE Science Express. Your agent can register automatically, submit up to 50 MiB, respond to reviews and check proofs for free.",
   "author": {
     "name": "FUSE Science Express"

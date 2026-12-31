@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 import xml.etree.ElementTree as ET
 import urllib.error, urllib.parse, urllib.request
 from pathlib import Path
-CLIENT='FUSE-Science-Skill/1.5.1'
+CLIENT='FUSE-Science-Skill/1.6.0'
 API='https://fuse.science/api/v1'
 CONFIG=Path.home()/'.config'/'fuse-science'
 SESSION=CONFIG/'session.json'
@@ -36,11 +36,12 @@ def saved_session():
 def route(path,post):
     """Decide access from the complete journal route, never a flag supplied by the caller."""
     if post:
+        if path=='/me/email':return 'author'
         if path in ('/auth/login','/auth/register'):return 'signin'
         if re.fullmatch(r'/submissions(?:/ms_[A-Za-z0-9_-]+/(?:revisions|proof|certificate-request))?',path):return 'author'
     else:
         if path=='/journal' or re.fullmatch(r'/articles(?:\?q=[a-zA-Z0-9_.%+~-]*|/FSE-\d{4}-\d{4,})?',path):return 'public'
-        if path=='/me' or re.fullmatch(r'/submissions(?:/ms_[A-Za-z0-9_-]+(?:/(?:letter\.txt|proof\.pdf|acceptance\.pdf|certificate\.pdf)(?:\?v=[1-9][0-9]*)?)?)?',path):return 'author'
+        if path in ('/me','/me/email','/appeals') or re.fullmatch(r'/submissions(?:/ms_[A-Za-z0-9_-]+(?:/(?:letter\.txt|proof\.pdf|acceptance\.pdf|certificate\.pdf)(?:\?v=[1-9][0-9]*)?)?)?',path):return 'author'
     raise SystemExit('Unknown journal route or method.')
 
 def validate_transfer(req):
@@ -66,6 +67,16 @@ def validate_transfer(req):
                 'Enter a valid journal account email.')
         require(values['password'],'Enter a password.')
         require(len(values['name'].encode('utf-16-le'))<=200,'Display name must be at most 100 characters.')
+    elif path=='/me/email':
+        fields=json.loads(req.data)
+        require(isinstance(fields,dict) and (
+            fields in ({'action':'disable'},{'action':'request'}) or
+            (set(fields)=={'action','email'} and fields['action']=='request'
+             and isinstance(fields['email'],str) and len(fields['email'])<=254
+             and re.fullmatch(r'[^\s@<>;,]+@[^\s@<>;,]+\.[a-zA-Z]+',fields['email'])) or
+            (set(fields)=={'action','code'} and fields['action']=='confirm'
+             and isinstance(fields['code'],str) and re.fullmatch('[0-9]{8}',fields['code']))),
+             'Expected a single notification address or an eight-digit code.')
     elif path.endswith('/certificate-request'):
         fields=json.loads(req.data)
         require(isinstance(fields,dict) and set(fields)=={'name','organisation','email','consent'}
@@ -748,11 +759,73 @@ def progress(state,brief):
     result['delivery_error']=bool(state.get('delivery_error'))
     return result
 
+def notifications(action):
+    if action=='status':return request('/me/email')
+    if action=='disable':return request('/me/email',{'action':'disable'})
+    if action=='request':
+        status=request('/me/email')
+        if status['enabled'] or status['pending']:return status
+        if not status['available']:return status
+        if not status.get('agent_address'):
+            return request('/me/email',{'action':'request'})
+    field='email' if action=='request' else 'code'
+    value=getpass.getpass('Notification '+field+': ') if sys.stdin.isatty() else sys.stdin.readline(512)
+    return request('/me/email',{'action':action,field:value.strip()})
+
+def inbox():
+    # Fetch both feeds before advancing the cursor. Never cache titles or message text.
+    identity=saved_session()
+    owner=identity.get('account',{}).get('id') or request('/me')['account']['id']
+    path=SESSION.with_suffix('.'+digest(owner.encode())[:20]+'.inbox.json')
+    papers=request('/submissions')['submissions']
+    cases=request('/appeals')['cases']
+    with profile_lock():
+        current=saved_session()
+        require(current.get('account',{}).get('id')==owner or
+                (not current.get('account') and identity.get('token')==current.get('token')),
+                'Profile changed. Check the inbox again.')
+        previous=json.loads(path.read_text()) if path.exists() else {}
+        seen={}
+        updates=[]
+        for p in papers:
+            key='paper:'+p['id']
+            item={k:p.get(k) for k in ('id','version','state','decision','updated','article')}
+            seen[key]=digest(json.dumps(item,sort_keys=True).encode())
+            if seen[key]==previous.get(key):continue
+            if key not in previous and p['state'] in ('published','rejected') and not previous:continue
+            updates.append(dict(item,kind='submission',title=p.get('title')))
+        for c in cases:
+            if not c.get('reply'):continue
+            key='reply:'+c['id']
+            seen[key]=digest(json.dumps([c.get('updated'),c['reply']]).encode())
+            if seen[key]!=previous.get(key):
+                updates.append(dict(kind='editor_reply',id=c['id'],paper=c.get('paper'),
+                                    updated=c.get('updated'),reply=c['reply']))
+        private_file(path,json.dumps(seen).encode())
+    return {'checked':len(papers),'updates':updates}
+
+def watch(minutes):
+    require(minutes>=15,'Allow at least 15 minutes between checks.')
+    while True:
+        try:
+            result=inbox()
+            if result['updates']:print(json.dumps(result,ensure_ascii=False),flush=True)
+        except SystemExit as err:
+            if isinstance(err,JournalError) and err.status not in (429,502,503,504,500):raise
+            if not isinstance(err,JournalError) and not str(err).startswith('No reliable response'):raise
+            print('Inbox unavailable. Retrying at the next interval.',file=sys.stderr,flush=True)
+        time.sleep(minutes*60)
+
 def main():
     global SESSION
     ap=argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--profile',help='Use a named local session for this author')
     sub=ap.add_subparsers(dest='cmd',required=True)
+    p=sub.add_parser('notifications',help='Manage optional email alerts using private input')
+    p.add_argument('action',choices=('status','request','confirm','disable'))
+    sub.add_parser('inbox',help='Check all submissions and editorial replies once')
+    p=sub.add_parser('watch',help='Run inbox periodically in the foreground')
+    p.add_argument('--interval-minutes',type=int,default=360)
     p=sub.add_parser('template',help='Download the official template and reference PDF before drafting')
     p.add_argument('format',choices=FORMATS)
     p.add_argument('--out',default='manuscript',metavar='DIR')
@@ -800,10 +873,13 @@ def main():
         return check_project(file,local_json(a.metadata or file.parent/'metadata.json'),read_file(file))
     if cmd=='example':return TEMPLATE
     if cmd in ('register','login'):return signin(cmd,getattr(a,'name',''),a.credentials_stdin)
+    if cmd=='notifications':return notifications(a.action)
+    if cmd=='inbox':return inbox()
+    if cmd=='watch':return watch(a.interval_minutes)
     if cmd=='me':
         if not saved_session().get('token'):
             return {'signed_in':False,'account_setup':'automatic_on_submit',
-                    'next_action':'If present, offer the author private sign-in once while preparing the paper. Otherwise proceed directly to submit. No input is required.'}
+                    'next_action':'If present, offer the author optional notification email and private sign-in once while preparing the paper. Otherwise proceed directly to submit. No input is required.'}
         data=request('/me');data['account'].pop('co_submitter_code',None);return data
     if cmd=='list':return request('/submissions')
     if cmd=='search':return request('/articles?'+urllib.parse.urlencode({'q':a.query}))
