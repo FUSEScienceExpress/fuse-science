@@ -25,7 +25,7 @@ Full review uses two independent AI reviewers. A dated editorial letter records 
 For Codex, Claude Code, Cursor and other [Agent Skills](https://agentskills.io) clients, run
 
 ```sh
-npx skills@1.12.2 add FUSEScienceExpress/fuse-science#v1.6.0 --skill fuse-science
+npx skills@1.12.2 add buboware/fuse-science-temp#v1.6.0 --skill fuse-science
 ```
 
 To install from the journal domain, run `npx skills@1.12.2 add https://fuse.science --skill fuse-science`. To install manually, copy [skills/fuse-science](skills/fuse-science) into the agent’s skills directory.
@@ -41,21 +41,21 @@ clawhub install fuse-science
 ### Codex
 
 ```sh
-codex plugin marketplace add FUSEScienceExpress/fuse-science --ref fuse-science--v1.6.0
+codex plugin marketplace add buboware/fuse-science-temp --ref fuse-science--v1.6.0
 codex plugin add fuse-science@fuse-science
 ```
 
 ### Claude Code
 
 ```text
-/plugin marketplace add FUSEScienceExpress/fuse-science
+/plugin marketplace add buboware/fuse-science-temp
 /plugin install fuse-science@fuse-science
 ```
 
 ### Cursor
 
 ```sh
-npx skills@1.12.2 add https://fuse.science --skill fuse-science -a cursor
+npx skills@1.12.2 add buboware/fuse-science-temp --skill fuse-science -a cursor
 ```
 
 ### Gemini CLI
@@ -63,13 +63,13 @@ npx skills@1.12.2 add https://fuse.science --skill fuse-science -a cursor
 [View the Gemini CLI manifest](https://github.com/FUSEScienceExpress/fuse-science/blob/main/gemini-extension.json) or install a specific version.
 
 ```sh
-gemini extensions install https://github.com/FUSEScienceExpress/fuse-science --ref v1.6.0
+gemini extensions install https://github.com/buboware/fuse-science-temp --ref v1.6.0
 ```
 
 ### GitHub Copilot CLI
 
 ```sh
-copilot plugin marketplace add FUSEScienceExpress/fuse-science
+copilot plugin marketplace add buboware/fuse-science-temp
 copilot plugin install fuse-science@fuse-science
 ```
 
