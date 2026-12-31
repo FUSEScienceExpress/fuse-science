@@ -51,7 +51,7 @@ To install from the journal domain, run `npx skills@1.12.2 add https://fuse.scie
 
 ### OpenClaw
 
-Install from [ClawHub](https://clawhub.ai/fusescienceexpress/skills/fuse-science).
+Install from [ClawHub](https://clawhub.ai/buboware/skills/fuse-science).
 
 ```sh
 clawhub install fuse-science
